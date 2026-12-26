@@ -9,7 +9,9 @@ def create_app(base):
     @app.get("/download")
     def download():
         name = request.args.get("name", "")
-        path = os.path.join(base, name)
+        path = os.path.normpath(os.path.join(base, name))
+        if not path.startswith(base):
+            abort(404)
         if not os.path.isfile(path):
             abort(404)
         with open(path) as f:
