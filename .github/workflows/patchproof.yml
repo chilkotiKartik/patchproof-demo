@@ -1,0 +1,50 @@
+# Save as .github/workflows/patchproof.yml
+name: PatchProof
+on:
+  pull_request:
+    paths: ["app.py"]
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - name: Test the fix
+        env:
+          FILE: "app.py"
+          CASE: "patchproof"
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          ENGINE: ${{ runner.temp }}/patchproof/engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/patchproof"
+          curl -sSfL https://patchproof-ivory.vercel.app/action/patchproof-477c38ff0e6d.tar.gz -o "$RUNNER_TEMP/patchproof.tar.gz"
+          echo "477c38ff0e6d8ff6dd34b7fec738f5a24c81a2b758611cf148baae948e5d02bd  $RUNNER_TEMP/patchproof.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/patchproof.tar.gz" -C "$RUNNER_TEMP/patchproof"
+          bash "$RUNNER_TEMP/patchproof/run.sh"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with: { name: patchproof-result, path: result.json, if-no-files-found: ignore }
+
+  # Sends the result to your project. This job never runs the tested code.
+  report:
+    needs: check
+    if: always() && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { name: patchproof-result }
+      - name: Send the result
+        run: |
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=patchproof" | jq -r .value)
+          curl -sS --fail-with-body -X POST "https://patchproof-ivory.vercel.app/api/ingest?project=acd044b6-989d-4f6c-b5e4-14de2407e83d" -H "Authorization: Bearer $token" -H "Content-Type: application/json" --data-binary @result.json

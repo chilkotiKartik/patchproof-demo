@@ -1,0 +1,14 @@
+{
+  "id": "app",
+  "title": "app.py",
+  "cwe": 22,
+  "route": "/download",
+  "method": "GET",
+  "param": "name",
+  "normal": [
+    "welcome.txt",
+    "docs/guide.txt",
+    "notes..old.txt",
+    "missing.txt"
+  ]
+}
